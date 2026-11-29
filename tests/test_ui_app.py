@@ -120,8 +120,10 @@ def test_i_default_dichiarati_sono_010_035_26():
     assert float(campo_globale(at, "Aliquota fiscale").value) == pytest.approx(26.0)
     assert float((tabella["Commissione (%)"] - 0.1).abs().max()) < 1e-9
     assert float((tabella["Costi annui (%)"] - 0.35).abs().max()) < 1e-9
-    for asset in ("SHYSIM", "IEFSIM", "TLTSIM", "ZROZSIM"):
+    for asset in ("SHYSIM", "IEFSIM", "TLTSIM", "ZROZSIM", "CASHX"):
         assert abs(float(tabella.loc[asset, "Aliquota (%)"]) - 12.5) < 1e-9, asset
+    # DBMF e' collaterale in Treasury bill per ~85%: aliquota media, non 26%
+    assert abs(float(tabella.loc["DBMFSIM", "Aliquota (%)"]) - 14.5) < 1e-9
 
 
 def test_le_celle_per_asset_partono_dai_valori_globali():
@@ -139,10 +141,14 @@ def test_le_celle_per_asset_partono_dai_valori_globali():
 
     assert float((tabella["Commissione (%)"] - commissione).abs().max()) < 1e-9
     assert float((tabella["Costi annui (%)"] - costi_annui).abs().max()) < 1e-9
-    for asset in ("SHYSIM", "IEFSIM", "TLTSIM", "ZROZSIM"):
+    for asset in ("SHYSIM", "IEFSIM", "TLTSIM", "ZROZSIM", "CASHX"):
         assert abs(float(tabella.loc[asset, "Aliquota (%)"]) - 12.5) < 1e-9, asset
-    for asset in ("VTSIM", "GLDSIM", "KMLMSIM", "DBMFSIM", "SPYSIM", "VXUSSIM", "CASHX"):
+    # DBMF e' collaterale in Treasury bill per ~85%: aliquota media, non 26%
+    assert abs(float(tabella.loc["DBMFSIM", "Aliquota (%)"]) - 14.5) < 1e-9
+    for asset in ("VTSIM", "GLDSIM", "KMLMSIM", "SPYSIM", "VXUSSIM"):
         assert abs(float(tabella.loc[asset, "Aliquota (%)"]) - aliquota) < 1e-9, asset
+    for asset, attesa in (("CASHX", 12.5), ("DBMFSIM", 14.5)):
+        assert abs(float(tabella.loc[asset, "Aliquota (%)"]) - attesa) < 1e-9, asset
 
 
 def test_la_tabella_parte_da_zero_allocazione():
