@@ -561,3 +561,23 @@ st.caption(
     "salvo diversa scelta, le serie con suffisso SIM sono ricostruite e non strumenti "
     "negoziabili."
 )
+
+# La domanda che arriva per prima da chi conosce gli altri simulatori: «che cosa ha in più?».
+# Se la risposta non sta nella pagina, la conclusione è che sia la stessa cosa con meno serie.
+# Sta qui, accanto ai limiti, perché è la stessa materia: che cosa questo strumento è.
+with st.expander("Che cosa aggiunge a un simulatore di rendimenti lordi"):
+    st.markdown(
+        "- **Le imposte sono dentro il numero.** Il risultato non è quello del portafoglio "
+        "ideale: commissioni di negoziazione, costi annui, bollo e imposta sulle plusvalenze "
+        "realizzate sono sottratti mentre la simulazione procede, quindi il valore finale e "
+        "il CAGR sono quelli che restano in tasca, non quelli sulla carta.\n"
+        "- **L'aliquota segue lo strumento, non una preferenza.** Chi sta al 12,5% e chi al "
+        "26% sono trattati diversamente, e la quota di titoli di Stato si porta dietro la "
+        "propria aliquota.\n"
+        "- **Si può leggere in euro e al netto dell'inflazione italiana**, con l'euro "
+        "ricostruito dalla lira prima del 1999: il potere d'acquisto di chi vive in Italia, "
+        "non un numero in dollari.\n"
+        "- **Che cosa non fa**: nessuna previsione, nessuna allocazione suggerita, nessun "
+        "prodotto reale citato, nessun dato raccolto su chi lo usa. È una calcolatrice, non "
+        "un consulente."
+    )

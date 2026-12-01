@@ -152,6 +152,40 @@ dollari statunitensi; il rendimento passato non predice quello futuro.
 Chi usa questo strumento per decidere come impiegare il proprio denaro lo sta usando come
 calcolatrice, non come consulente: la responsabilità della scelta resta sua.
 
+## Che cosa aggiunge a un simulatore di rendimenti lordi
+
+La domanda che arriva per prima da chi ha già usato altri simulatori è: *cosa offre di
+diverso?* La risposta è una sola, ed è quella che giustifica il progetto.
+
+**Il numero è al netto delle tasse.** Gli altri simulatori mostrano cosa sarebbe successo al
+portafoglio ideale; qui commissioni di negoziazione, costi annui di detenzione, bollo e
+imposta sulle plusvalenze realizzate vengono sottratti mentre la simulazione procede. Il
+valore finale e il CAGR sono quelli che restano in tasca, non quelli sulla carta. La
+differenza fra i due numeri, su vent'anni, è più grande di qualunque ottimizzazione di pesi.
+
+Nel dettaglio:
+
+- **l'aliquota segue lo strumento**: 12,5% per i titoli di Stato e per la liquidità
+  remunerata, 26% per tutto il resto, con l'eccezione dei fondi a collaterale in Treasury
+  bill, la cui aliquota è calcolata dai prospetti (14,5% per il managed futures replicato);
+- **valuta e inflazione italiane**: i valori si possono leggere in euro — con l'euro
+  ricostruito dalla lira prima del 1999 — e al netto dell'inflazione italiana, per vedere il
+  potere d'acquisto e non il numero nominale;
+- **bollo e costi di detenzione compresi nel calcolo**, non aggiunti alla fine: incidono sui
+  ribilanciamenti come incidono nella realtà;
+- **export del log**: il foglio Excel contiene i giorni attorno ai ribilanciamenti, con
+  imposte, costi e valori per asset, senza ridistribuire le serie di prezzo.
+
+**Che cosa non aggiunge, e non deve**: previsioni, allocazioni suggerite, prodotti reali
+citati, ribilanciamenti automatici, raccolta di dati su chi lo usa. Quelle restano fuori per
+scelta, non per limite tecnico (vedi «Perimetro editoriale»).
+
+**Le semplificazioni fiscali, dichiarate**: l'imposta è applicata solo sulle plusvalenze
+realizzate al ribilanciamento, le minusvalenze non sono compensate, l'aliquota è unica per
+strumento e non c'è distinzione fra regime amministrato e dichiarativo. Sono semplificazioni
+che rendono il numero pessimistico o ottimistico a seconda del caso: nessuna di queste è un
+dettaglio che si possa ignorare leggendo il risultato.
+
 ## Risultati
 
 Al termine dell'elaborazione, l'applicazione mostra:
