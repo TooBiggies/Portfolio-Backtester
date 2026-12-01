@@ -14,11 +14,17 @@ Il vincolo non è «i pesi negativi sono ammessi», ma **la somma netta resta 10
 w_i ∈ (−∞, +∞)       un peso può essere negativo
 ```
 
-| Portafoglio | Pesi | Netto | Lordo | Leva |
+| Portafoglio | Pesi | Netto | Lordo (Σ\|w\|) | Leva (long / capitale) |
 |---|---|---:|---:|---:|
 | long-only | +100% | 100% | 100% | 1,0 |
-| 130/30 | +130%, −30% | 100% | 160% | 1,6 |
-| copertura valutaria | +200% azionario, −100% valuta | 100% | 300% | 3,0 |
+| 130/30 | +130%, −30% | 100% | 160% | 1,3 |
+| copertura valutaria | +200% azionario, −100% valuta | 100% | 300% | 2,0 |
+
+**Lordo e leva non sono lo stesso numero, e confonderli è facile.** Il lordo somma i valori
+assoluti delle posizioni; la leva è il rapporto fra attività e capitale proprio. Con una short
+da −100% che finanzia il long, i proventi della short *sono* il debito: il capitale investito
+è 200 su 100 di capitale proprio, cioè leva 2, mentre il lordo conta 300 perché conta due
+volte la stessa cosa — una come posizione corta, una come finanziamento.
 
 L'ultima riga è il caso che ha motivato la richiesta: senza pesi negativi non si rappresenta
 un portafoglio azionario coperto dal rischio cambio, perché la copertura è una posizione
@@ -60,10 +66,12 @@ un'approssimazione grossolana: nella realtà fiscale italiana la compensazione f
 scoperto e altri redditi ha regole proprie.
 
 **b) Leva e costo del margine.** Il motore non ha un conto liquidità: i proventi della short
-finanziano i long in modo implicito, e con lordo 160% il capitale proprio resta 100% mentre il
-resto è debito verso il broker — che nella realtà ha un interesse e un rischio di margin call.
-Il default naturale è **ignorare il costo del margine** e dichiararlo fra i limiti del calcolo,
-accanto alle minusvalenze non compensate.
+finanziano i long in modo implicito, quindi il debito implicito è `1 + Σ|w⁻|` volte il capitale
+proprio. Nella realtà quel debito ha un interesse e un rischio di margin call. Il default
+naturale è **ignorare il costo del margine** e dichiararlo fra i limiti del calcolo, accanto
+alle minusvalenze non compensate. In `summary` vanno esposti entrambi i numeri — esposizione
+lorda e leva — perché rispondono a due domande diverse: quanto è grande il portafoglio, e
+quanto è indebitato.
 
 ## Criterio di accettazione
 
