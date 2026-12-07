@@ -46,8 +46,24 @@ ASSET_INFO = {
 # Aliquote di partenza per strumento: 12,5% sui titoli di Stato white list (base ridotta al
 # 48,08%: 0,4808 x 26% = 12,5%), 26% su tutto il resto. E' un DEFAULT modificabile in tabella,
 # non una regola cablata nel motore: quello che l'utente vede e' quello che viene applicato.
-STRUMENTI_SOVRANI = {"SHYSIM", "IEFSIM", "TLTSIM", "ZROZSIM"}
-ALIQUOTA_SOVRANA = 12.5
+# Aliquota per strumento, dove la natura del sottostante la fissa (non e' una preferenza:
+# e' la conseguenza fiscale di cosa c'e' dentro).
+#   - Treasury e titoli di Stato white list: 12,5%.
+#   - CASHX sono Treasury bill a 3 mesi: 12,5%.
+#   - DBMFSIM e' un ETF di managed futures con collaterale in Treasury bill: al 24/11/2026
+#     i bill pesano l'85% del portafoglio e i futures il resto, quindi l'aliquota media e'
+#     0,85 x 12,5% + 0,15 x 26% = 14,5%. La quota di bill oscilla fra il 78% e l'85%, il che
+#     porta il valore fra 14,5% e 15,5%: qui si tiene il valore calcolato sui holdings,
+#     e se cambia si ricalcola.
+# Tutto il resto paga il 26%.
+ALIQUOTE_PER_STRUMENTO = {
+    "SHYSIM": 12.5,
+    "IEFSIM": 12.5,
+    "TLTSIM": 12.5,
+    "ZROZSIM": 12.5,
+    "CASHX": 12.5,
+    "DBMFSIM": 14.5,
+}
 
 CHIAVE_TABELLA = "tabella_per_asset"
 # Versione della tabella: cambiarla crea un editor nuovo, che riparte dai dati passati.
@@ -258,8 +274,9 @@ with st.sidebar:
     tax_pct = st.number_input(
         "Aliquota fiscale (%)", min_value=0.0, max_value=100.0, value=26.0, step=0.1,
         key="glob_aliquota", on_change=applica_colonna("Aliquota (%)", "glob_aliquota"),
-        help="26% sui guadagni ordinari, 12,5% sui titoli di Stato white list. Il valore "
-             "precompilato per ogni strumento si può cambiare nella tabella.")
+        help="26% sui guadagni ordinari, 12,5% sui titoli di Stato white list. Nella tabella il "
+             "valore precompilato cambia per strumento: 12,5% sui Treasury e su CASHX (bill a 3 "
+             "mesi), 14,5% su DBMFSIM (collaterale in bill per l'85%), 26% sul resto.")
     rebalance_pct = st.number_input(
         "Soglia di ribilanciamento assoluta (%)", min_value=0.1, max_value=100.0, value=5.0, step=0.5,
         help="Scostamento misurato in punti di peso. Con 5%, un comparto al 50% viene "
@@ -284,7 +301,8 @@ st.button("Azzera le allocazioni", on_click=azzera_allocazione, width="stretch",
 
 # Una sola tabella per strumento: allocazione e i tre costi (#73). L'allocazione parte da
 # zero: l'app non suggerisce pesi. Costi e aliquote partono dai campi generali della barra
-# laterale, tranne l'aliquota dei Treasury che parte dal 12,5% di legge. La tabella vive in
+# laterale, tranne l'aliquota degli strumenti a sottostante sovrano o monetario, che parte
+# dal valore di legge e non dal campo generale. La tabella vive in
 # session_state perché «azzera» e «applica a tutti» la riscrivono prima che il widget esista.
 if CHIAVE_TABELLA not in st.session_state:
     st.session_state[CHIAVE_TABELLA] = pd.DataFrame(
@@ -293,7 +311,7 @@ if CHIAVE_TABELLA not in st.session_state:
             "Allocazione (%)": [0.0] * len(assets),
             "Commissione (%)": [float(brokerage_pct)] * len(assets),
             "Costi annui (%)": [float(annual_costs_pct)] * len(assets),
-            "Aliquota (%)": [ALIQUOTA_SOVRANA if asset in STRUMENTI_SOVRANI else float(tax_pct)
+            "Aliquota (%)": [ALIQUOTE_PER_STRUMENTO.get(asset, float(tax_pct))
                              for asset in assets],
         }
     ).set_index("Strumento")
