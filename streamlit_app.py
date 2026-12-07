@@ -334,8 +334,9 @@ tabella = st.data_editor(
     num_rows="fixed",
     column_config={
         "Allocazione (%)": st.column_config.NumberColumn(
-            "Allocazione (%)", min_value=0, max_value=100, step=1, format="%d",
-            help="Peso nel portafoglio. Percentuale intera: i mezzi punti sono rumore."),
+            "Allocazione (%)", min_value=-100, max_value=200, step=1, format="%d",
+            help="Peso nel portafoglio. Negativo = posizione corta (es. CASHX -30 per la "
+                 "leva): la somma NETTA deve restare 100%."),
         "Commissione (%)": st.column_config.NumberColumn(
             "Commissione (%)", min_value=0.0, max_value=10.0, step=0.01, format="%.2f",
             help="Commissione del broker per operazione su questo strumento."),
@@ -352,11 +353,18 @@ st.session_state[CHIAVE_TABELLA] = tabella
 
 allocazione = tabella["Allocazione (%)"].astype(float)
 total_weight = float(allocazione.sum())
-attivi = {asset: peso for asset, peso in allocazione.items() if peso > 0}
+attivi = {asset: peso for asset, peso in allocazione.items() if peso != 0}
 if not attivi:
-    st.warning("Nessuno strumento con allocazione maggiore di zero: il backtest non ha niente da simulare.")
+    st.warning("Nessuno strumento con allocazione diversa da zero: il backtest non ha niente da simulare.")
 
-st.metric("Totale allocazione", f"{total_weight:.0f}%")
+# Esposizione lorda e leva: due numeri diversi. Con CASHX a -30 e azioni a 130 il netto
+# e' 100%, il lordo 160% e la leva 1,3. Il netto da solo non dice se sei indebitato.
+lordo = float(allocazione.abs().sum())
+leva = float(allocazione[allocazione > 0].sum()) / 100.0
+col_a, col_b, col_c = st.columns(3)
+col_a.metric("Allocazione netta", f"{total_weight:.0f}%")
+col_b.metric("Esposizione lorda", f"{lordo:.0f}%")
+col_c.metric("Leva", f"{leva:.2f}×")
 
 finestra_anni = None
 if orizzonte_auto and attivi:
@@ -373,7 +381,8 @@ if orizzonte_auto and attivi:
     else:
         st.warning("Nessuno strumento attivo ha una serie di prezzi: finestra non calcolabile.")
 if attivi and total_weight != 100:
-    st.warning(f"L'allocazione somma a {total_weight:.0f}% e non a 100%: correggila prima di eseguire.")
+    st.warning(f"L'allocazione somma a {total_weight:.0f}% (netto, negativi inclusi) e non a 100%: "
+               "correggila prima di eseguire.")
 
 # Orizzonte breve, dichiarato PRIMA di eseguire (issue #88). La finestra non si stima
 # dalle date scelte: si chiede al motore quale simulerebbe davvero con questi ingressi
