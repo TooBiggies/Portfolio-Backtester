@@ -3,7 +3,7 @@ import warnings
 import matplotlib.pyplot as plt
 import pandas as pd
 
-from valuta import converti_prezzi, prima_data_valida
+from valuta import carica_serie, converti_prezzi, fattore_deflazione, prima_data_valida
 
 from engine import Portfolio, PortfolioTracker, Rebalancer
 from metrics import risk_metrics
@@ -251,7 +251,14 @@ def backtest(initial_value, weights, begin_date=None, end_date=None, brokerage_f
         if prices.index[0] < inizio_valute:
             prices = prices[prices.index >= inizio_valute]
             begin_date = prices.index[0]
-    prices = converti_prezzi(prices, valuta=valuta, reale=reale, percorso=data_cambi)
+    # La valuta si applica ai PREZZI, la deflazione no (issue #125).
+    # Il cambio deve entrare nei prezzi, perché i ribilanciamenti scattano sugli scostamenti
+    # nella valuta scelta e le plusvalenze tassate sono quelle in quella valuta. L'inflazione
+    # invece non deve toccare i prezzi: l'imposta di liquidazione si paga sulla plusvalenza
+    # nominale, e deflazionando i prezzi la plusvalenza tassata diventa quella reale — il
+    # netto di liquidazione risulta così sovrastimato (sul caso della issue: 10.000 invece
+    # di 9.763,64). La deflazione si applica alle serie di valore, dopo la simulazione.
+    prices = converti_prezzi(prices, valuta=valuta, reale=False, percorso=data_cambi)
     # Ogni asset con peso > 0 deve avere un prezzo per tutta la finestra richiesta.
     # Un NaN (asset che parte dopo, o che finisce prima) rende il valore di
     # portafoglio non finito: storicamente il risultato era "capitale finale 0.00".
@@ -354,6 +361,17 @@ def backtest(initial_value, weights, begin_date=None, end_date=None, brokerage_f
 
     df_log, df_log_delta = tracker.to_dataframes()
 
+    # Deflazione applicata ai VALORI, ora che imposte e costi sono stati calcolati sul
+    # nominale (issue #125). Tutte le colonne monetarie vengono riportate al potere
+    # d'acquisto della prima data della finestra; i prezzi e i prezzi medi di carico
+    # restano nominali, perché sono la memoria di cosa è stato pagato davvero.
+    if reale:
+        fattore_reale = fattore_deflazione(dates, carica_serie(data_cambi))
+        monetarie = [c for c in df_log.columns
+                     if not c.startswith(("Price_", "PMC_"))]
+        df_log[monetarie] = df_log[monetarie].mul(fattore_reale, axis=0)
+        df_log_delta = df_log_delta.mul(fattore_reale, axis=0)
+
     # Metriche di rischio (issue #17, #18) sulle tre serie, con le stesse convenzioni
     # dichiarate in metrics.py. Un valore non calcolabile resta None.
     serie = {"broker": "BrokerPortfolioValue", "net": "Net"}
@@ -384,22 +402,45 @@ def backtest(initial_value, weights, begin_date=None, end_date=None, brokerage_f
     if avviso_orizzonte:
         warnings.warn(avviso_orizzonte, UserWarning, stacklevel=2)
 
+    # Con la deflazione attiva il tracker lavora sul nominale: i numeri da mostrare, da
+    # mettere nel summary e da disegnare sono quelli delle serie deflazionate (issue #125).
+    # Senza deflazione restano le fonti storiche, così i valori di sempre non si muovono.
+    def _fattore_composto(colonna, nome_fattore):
+        if reale:
+            return df_log[colonna].iloc[-1] / df_log[colonna].iloc[0]
+        return tracker.compound_factor[nome_fattore]
+
+    def _serie_composta(colonna, nome_fattore):
+        if reale:
+            return df_log[colonna] / df_log[colonna].iloc[0]
+        return tracker.compound_return[nome_fattore]
+
+    def _finale(colonna, nominale):
+        return df_log[colonna].iloc[-1] if reale else nominale
+
+    cagr_gross = _fattore_composto("GrossPortfolioValue", "gross_assets_value") ** (1 / years) - 1
+    cagr_broker = _fattore_composto("BrokerPortfolioValue", "broker_assets_value") ** (1 / years) - 1
+    cagr_net = _fattore_composto("Net", "net_assets_value") ** (1 / years) - 1
+    finale_gross = _finale("GrossPortfolioValue", ideal_pf.broker_assets_value)
+    finale_broker = _finale("BrokerPortfolioValue", real_pf.broker_assets_value)
+    finale_net = _finale("Net", real_pf.net_assets_value)
+
     print(f"Orizzonte temporale   {dates[0].date()} / {dates[-1].date()}")
     print(
         f"Anni in simulazione   {years:.2f}"
     )
-    print(f"CAGR  (gross)    {(tracker.compound_factor['gross_assets_value']**(1/years) - 1) * 100:.2f}%")
-    print(f"CAGR  (broker)   {(tracker.compound_factor['broker_assets_value']**(1/years) - 1) * 100:.2f}%")
-    print(f"CAGR  (net)      {(tracker.compound_factor['net_assets_value']**(1/years) - 1) * 100:.2f}%")
+    print(f"CAGR  (gross)    {cagr_gross * 100:.2f}%")
+    print(f"CAGR  (broker)   {cagr_broker * 100:.2f}%")
+    print(f"CAGR  (net)      {cagr_net * 100:.2f}%")
 
-    print(f"Total compound return (gross)  {tracker.compound_factor['gross_assets_value'] * 100:.2f}%")
-    print(f"Total compound return (broker) {tracker.compound_factor['broker_assets_value'] * 100:.2f}%")
-    print(f"Total compound return (net)    {tracker.compound_factor['net_assets_value'] * 100:.2f}%")
+    print(f"Total compound return (gross)  {_fattore_composto('GrossPortfolioValue', 'gross_assets_value') * 100:.2f}%")
+    print(f"Total compound return (broker) {_fattore_composto('BrokerPortfolioValue', 'broker_assets_value') * 100:.2f}%")
+    print(f"Total compound return (net)    {_fattore_composto('Net', 'net_assets_value') * 100:.2f}%")
 
     print(f"Capitale iniziale {initial_value}")
-    print(f"Valore finale gross {ideal_pf.broker_assets_value:.2f}")
-    print(f"Capitale finale {real_pf.broker_assets_value:.2f}")
-    print(f"Capitale finale liquido {real_pf.net_assets_value:.2f}")
+    print(f"Valore finale gross {finale_gross:.2f}")
+    print(f"Capitale finale {finale_broker:.2f}")
+    print(f"Capitale finale liquido {finale_net:.2f}")
 
     m = risk["net"]
     def _p(x): return "n.d." if x is None else f"{x * 100:.2f}%"
@@ -418,9 +459,9 @@ def backtest(initial_value, weights, begin_date=None, end_date=None, brokerage_f
     # non lo vede nessuno, e crearlo dentro un thread che non e' il main (Streamlit,
     # AppTest) con un backend interattivo fa terminare il processo.
     if plot or save_outputs:
-        plt.semilogy(df_log.index, tracker.compound_return['gross_assets_value'], label='gross')
-        plt.semilogy(df_log.index, tracker.compound_return['broker_assets_value'], label='broker')
-        plt.semilogy(df_log.index, tracker.compound_return['net_assets_value'], label='net')
+        plt.semilogy(df_log.index, _serie_composta('GrossPortfolioValue', 'gross_assets_value'), label='gross')
+        plt.semilogy(df_log.index, _serie_composta('BrokerPortfolioValue', 'broker_assets_value'), label='broker')
+        plt.semilogy(df_log.index, _serie_composta('Net', 'net_assets_value'), label='net')
         plt.xlabel("Data")
         plt.ylabel("Compound Return %")
         plt.legend()
@@ -445,12 +486,12 @@ def backtest(initial_value, weights, begin_date=None, end_date=None, brokerage_f
         # deve sapere che sotto i dieci anni il CAGR e' poco informativo (issue #88).
         "orizzonte_breve": avviso_orizzonte is not None,
         "avviso_orizzonte": avviso_orizzonte,
-        "cagr_gross": tracker.compound_factor["gross_assets_value"] ** (1 / years) - 1,
-        "cagr_broker": tracker.compound_factor["broker_assets_value"] ** (1 / years) - 1,
-        "cagr_net": tracker.compound_factor["net_assets_value"] ** (1 / years) - 1,
-        "final_gross": ideal_pf.broker_assets_value,
-        "final_broker": real_pf.broker_assets_value,
-        "final_net": real_pf.net_assets_value,
+        "cagr_gross": cagr_gross,
+        "cagr_broker": cagr_broker,
+        "cagr_net": cagr_net,
+        "final_gross": finale_gross,
+        "final_broker": finale_broker,
+        "final_net": finale_net,
         "risk_metrics": risk,
         # Tasso effettivamente usato, annualizzato: con uno scalare e' lo scalare stesso
         # (come prima), con una serie e' la sua media. E' il numero che finisce
