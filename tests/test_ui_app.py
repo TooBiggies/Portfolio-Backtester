@@ -154,7 +154,7 @@ def test_le_celle_per_asset_partono_dai_valori_globali():
 def test_la_tabella_parte_da_zero_allocazione():
     """L'app non propone pesi: si apre con zero e i pesi li scrive chi la usa."""
     at = avvia(con_allocazione=False)
-    assert metrica(at, "Totale allocazione") == "0%"
+    assert metrica(at, "Allocazione netta") == "0%"
     allocazione = tabella_asset(at)["Allocazione (%)"]
     assert (allocazione == 0).all(), "la tabella non parte da zero"
 
@@ -162,7 +162,21 @@ def test_la_tabella_parte_da_zero_allocazione():
 def test_cambiare_un_peso_aggiorna_il_totale():
     at = avvia()
     scrivi_cella(at, "VTSIM", "Allocazione (%)", 50.0)
-    assert metrica(at, "Totale allocazione") == "90%"
+    assert metrica(at, "Allocazione netta") == "90%"
+
+
+def test_lordo_e_leva_distinguono_portafoglio_e_debito():
+    """Con CASHX a -30 e azioni a 130 il netto resta 100%, il lordo e' 160% e la leva 1,30.
+
+    Due numeri per due domande diverse: quanto e' grande il portafoglio (somma dei valori
+    assoluti) e quanto e' indebitato (attivita' su capitale proprio). Il netto da solo
+    direbbe 100% e nasconderebbe la short.
+    """
+    at = avvia(con_allocazione=False)
+    imposta_allocazione(at, {"VTSIM": 130.0, "CASHX": -30.0})
+    assert metrica(at, "Allocazione netta") == "100%"
+    assert metrica(at, "Esposizione lorda") == "160%"
+    assert metrica(at, "Leva") == "1.30×"
 
 
 def test_il_bottone_applica_i_valori_globali_a_tutti():

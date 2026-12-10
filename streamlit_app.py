@@ -430,10 +430,11 @@ if st.button("Esegui backtest", type="primary", width="stretch"):
     elif total_weight != 100:
         _errore = f"L'allocazione deve sommare a 100%. Totale attuale: {total_weight:.0f}%."
     elif not attivi:
-        _errore = "Nessuno strumento con allocazione maggiore di zero."
+        _errore = "Nessuno strumento con allocazione diversa da zero."
     else:
-        # Solo gli strumenti con peso > 0 entrano nella simulazione, ognuno con i propri
-        # costi e la propria aliquota (#73, AC3).
+        # Entrano nella simulazione tutti gli strumenti con peso diverso da zero, corti
+        # compresi (un peso negativo apre una short: la somma netta resta 100%), ognuno
+        # con i propri costi e la propria aliquota (#73, AC3).
         weights = {asset: peso / 100.0 for asset, peso in attivi.items()}
         commissioni = {asset: float(tabella.loc[asset, "Commissione (%)"]) / 100.0 for asset in attivi}
         costi_annui = {asset: float(tabella.loc[asset, "Costi annui (%)"]) / 100.0 for asset in attivi}
