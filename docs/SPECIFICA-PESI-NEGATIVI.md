@@ -32,7 +32,7 @@ corta sulla valuta.
 
 ## Cosa deve cambiare, e perché non basta la validazione
 
-Oggi il rifiuto sta in `backtester.py` (`I pesi non possono essere negativi`). Togliere quel
+Il rifiuto stava in `backtester.py` (`I pesi non possono essere negativi`). Togliere quel
 controllo non produce un risultato sbagliato in modo visibile: ne produce quattro.
 
 **1. Costi di detenzione.** `Portfolio.apply_holding_costs` moltiplica le quote per
@@ -47,7 +47,7 @@ chiusura è sbagliata per intero. Il costo di carico va tenuto **con segno**: ap
 di N quote a P, `assets_costs = −N·P`, quindi `PMC = assets_costs / holdings = P`.
 
 **3. Vendita.** `Portfolio.sell` rifiuta di vendere più di quanto si possiede
-(`Cannot sell more than held`): è il guardiano che oggi impedisce di aprire una short. Deve
+(`Cannot sell more than held`): è il guardiano che impedisce di aprire una short. Deve
 valere solo per le posizioni long; su una posizione negativa vendere significa **aumentare**
 la short, e non realizza alcun utile.
 

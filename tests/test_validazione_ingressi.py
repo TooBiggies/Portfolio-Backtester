@@ -5,7 +5,8 @@ Due difetti chiusi qui, entrambi silenziosi (issue #62 e #66):
 - pesi che non sommano a 1: il ribilanciamento porta il portafoglio ai target vendendo
   la quota non investita, e il ricavato sparisce — non esiste un conto liquidita'.
   Con pesi a somma 0,5 ogni ribilanciamento dimezza il capitale e il risultato e' -100%
-  senza alcun errore;
+  senza alcun errore. I pesi negativi sono ammessi (leva, vedi
+  `docs/SPECIFICA-PESI-NEGATIVI.md`) proprio perche' il vincolo e' la somma **netta**;
 - capitale iniziale 0: nel ciclo di convergenza `new_V_prime / V_prime` diventa 0/0 = NaN,
   e `NaN < 1e-8` e' sempre falso, quindi il ciclo non termina mai (nessun errore, processo
   appeso). Con capitale negativo il primo riacquisto non e' finanziabile.
@@ -45,11 +46,19 @@ def test_il_messaggio_elenca_i_pesi_ricevuti():
     assert "VTSIM" in messaggio and "GLDSIM" in messaggio
 
 
-def test_pesi_negativi_sono_rifiutati():
-    """Il motore non va allo scoperto: un peso negativo verrebbe ignorato in acquisto e
-    venduto al primo ribilanciamento, quindi va fermato all'ingresso."""
-    with pytest.raises(ValueError, match="negativi"):
-        esegui(weights={"VTSIM": 1.5, "GLDSIM": -0.5})
+def test_i_pesi_negativi_sono_ammessi_se_la_somma_netta_e_uno():
+    """La leva si scrive con un peso negativo: +150% di azioni e -50% di un secondo asset
+    hanno somma netta 1.0, quindi sono un ingresso valido (docs/SPECIFICA-PESI-NEGATIVI.md).
+    Il lordo somma anche la gamba corta, la leva no: 2,0 contro 1,5."""
+    _, _, sommario = esegui(weights={"VTSIM": 1.5, "GLDSIM": -0.5})
+    assert sommario["esposizione_lorda"] == pytest.approx(2.0)
+    assert sommario["leva"] == pytest.approx(1.5)
+
+
+def test_i_pesi_negativi_con_somma_netta_sbagliata_sono_rifiutati():
+    """Il vincolo sui pesi non e' sparito, e' diventato la somma netta: +130% e -50% fa 0,8."""
+    with pytest.raises(ValueError, match="somma netta"):
+        esegui(weights={"VTSIM": 1.3, "GLDSIM": -0.5})
 
 
 def test_pesi_vuoti_sono_rifiutati():

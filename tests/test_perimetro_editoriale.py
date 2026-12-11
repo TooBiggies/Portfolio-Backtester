@@ -62,7 +62,7 @@ def test_la_pagina_dichiara_i_limiti_del_calcolo():
 def test_la_tabella_parte_da_zero():
     """Nessun peso precompilato: l'allocazione la scrive chi usa lo strumento."""
     at = avvia()
-    totale = next(m for m in at.metric if "Totale allocazione" in m.label)
+    totale = next(m for m in at.metric if "Allocazione netta" in m.label)
     assert totale.value == "0%"
 
 
@@ -77,7 +77,7 @@ def test_nessun_portafoglio_modello_nel_codice():
 def test_senza_allocazione_il_backtest_non_parte():
     at = avvia()
     next(b for b in at.button if b.label == "Esegui backtest").click().run()
-    assert any("Nessuno strumento con allocazione maggiore di zero" in w.value for w in at.warning)
+    assert any("Nessuno strumento con allocazione diversa da zero" in w.value for w in at.warning)
 
 
 def test_azzera_riporta_le_allocazioni_a_zero():

@@ -117,16 +117,24 @@ class Portfolio:
         )
 
         fees = {}
-        # 2. Allocate capital based on weights
+        # 2. Allocate capital based on weights.
+        # Un peso NEGATIVO apre una posizione corta: le quote sono negative e il ricavato
+        # della vendita allo scoperto finanzia i long in eccesso. Senza questo ramo il
+        # portafoglio comprerebbe il 130% e ignorerebbe il -30%, e il valore iniziale non
+        # sarebbe piu' quello dichiarato (docs/SPECIFICA-PESI-NEGATIVI.md).
         for asset, weight in weights.items():
-            # Ensure asset exists in price data and weight is positive
-            if asset in portfolio.assets and weight > 0:
-                price = prices[asset]
-                if price > 0:
-                    fee_rate = float(portfolio.brokerage_fee_rate[asset])
-                    units = (value * weight) / (price * (1 + fee_rate))
-                    # Execute the buy order internally
-                    fees[asset] = -portfolio.buy(price, asset, units)
+            if asset not in portfolio.assets or weight == 0:
+                continue
+            price = prices[asset]
+            if not price > 0:
+                continue
+            fee_rate = float(portfolio.brokerage_fee_rate[asset])
+            if weight > 0:
+                units = (value * weight) / (price * (1 + fee_rate))
+                fees[asset] = -portfolio.buy(price, asset, units)
+            else:
+                units = (value * weight) / (price * (1 - fee_rate))
+                fees[asset] = -portfolio.sell(price, asset, -units)[0]
 
         return portfolio, fees
 
@@ -164,9 +172,19 @@ class Portfolio:
         return self.broker_assets_values / self.broker_assets_value if self.broker_assets_value > 0 else pd.Series(0.0, index=self.holdings.index)
 
     def apply_holding_costs(self) -> None:
-        factor = 1.0 - self.ter
-        self.holdings *= factor
-        self.assets_costs *= factor
+        """Applica i costi di detenzione giornalieri, con segno.
+
+        Una posizione long paga il TER e quindi si riduce: ``holdings *= (1 - ter)``.
+        Una posizione corta **paga il prestito titoli**: deve crescere in valore assoluto,
+        ``holdings *= (1 + ter)``. Con un fattore unico il costo diventava un guadagno
+        (specifica pesi negativi, punto 1). La base di carico segue lo stesso fattore, cosi'
+        il PMC resta al prezzo di ingresso.
+        """
+        lungo = 1.0 - self.ter
+        corto = 1.0 + self.ter
+        fattore = lungo.where(self.holdings >= 0, corto)
+        self.holdings *= fattore
+        self.assets_costs *= fattore
 
     def tax_rate_for(self, asset: str) -> float:
         """Aliquota effettiva dell'asset.
@@ -189,7 +207,12 @@ class Portfolio:
         Internal method to calculate the Purchase Mean Cost (Average Cost Basis) for an asset.
         Returns the cost basis per unit (cost / units) or 0.0 if no holdings exist.
         """
-        return self.assets_costs[asset] / self.holdings[asset] if self.holdings[asset] > 0 else 0.0
+        h = self.holdings[asset]
+        if abs(h) < 1e-12:
+            return 0.0
+        # Vale anche per le corte: aprendo una short a P il costo di carico e' -N*P,
+        # quindi PMC = -N*P / -N = P. Senza questo la plusvalenza alla chiusura e' sbagliata.
+        return self.assets_costs[asset] / h
 
     @contextmanager
     def simulate_transactions(self):
@@ -255,19 +278,82 @@ class Portfolio:
             - Updates asset cost basis (assets_costs).
             - Raises ValueError if attempting to sell more than held.
         """
-        if units > self.holdings[asset] * 1.0001:
-            raise ValueError("Cannot sell more than held")
-        units = min(units, self.holdings[asset])
+        disponibile = self.holdings[asset]
+        if disponibile > 0:
+            if units > disponibile * 1.0001:
+                raise ValueError("Cannot sell more than held")
+            # Tolleranza: un eccesso dell'ordine dell'1e-4 e' arrotondamento, non una short.
+            units = min(units, disponibile)
+        pmc = self._pmc(asset)
+        rate = self.tax_rate_for(asset) if tax_rate is None else tax_rate
+        fee_tot = units * price * float(self.brokerage_fee_rate[asset])
+
+        # Una vendita puo' fare due cose: chiudere una parte del long, e - se le quote
+        # superano il posseduto, o la posizione e' gia' corta - aprire o aumentare una short.
+        quota_lunga = min(units, max(disponibile, 0.0))
+        quota_corta = units - quota_lunga
+
+        tax = 0.0
+        if quota_lunga > 0:
+            fee_lunga = quota_lunga * price * float(self.brokerage_fee_rate[asset])
+            # Il corrispettivo e' al netto della commissione di vendita (issue #87).
+            tax = max(0.0, quota_lunga * (price - pmc) - fee_lunga) * rate
+            self.holdings[asset] -= quota_lunga
+            self.assets_costs[asset] -= quota_lunga * pmc
+
+        if quota_corta > 0:
+            # Vendita allo scoperto: nessuna plusvalenza realizzata, la base di carico
+            # diventa negativa al prezzo di ingresso (al netto della commissione), cosi'
+            # PMC resta il prezzo di ingresso e la chiusura tassa (PMC - prezzo).
+            fee_corta = quota_corta * price * float(self.brokerage_fee_rate[asset])
+            self.holdings[asset] -= quota_corta
+            self.assets_costs[asset] -= (quota_corta * price - fee_corta)
+
+        return (fee_tot, tax)
+
+    def cover(self, price: float, asset: str, units: float, tax_rate: float = None):
+        """Riacquista quote per ridurre una posizione corta. Ritorna (commissione, imposta).
+
+        Sulla chiusura di una short la plusvalenza e' ``PMC - prezzo`` per le quote chiuse,
+        al netto della commissione: e' il caso simmetrico della vendita (specifica pesi
+        negativi, punti 3 e 4). Se la short va in perdita non c'e' compensazione: il motore
+        tassa solo gli utili realizzati.
+        """
+        h = self.holdings[asset]
+        if h >= 0:
+            raise ValueError("cover richiesto su una posizione non corta")
+        units = min(units, -h)
         pmc = self._pmc(asset)
         rate = self.tax_rate_for(asset) if tax_rate is None else tax_rate
         fee = units * price * float(self.brokerage_fee_rate[asset])
-        # Il corrispettivo e' al netto della commissione di vendita (issue #87).
-        tax = max(0.0, units * (price - pmc) - fee) * rate
-
-        self.holdings[asset] -= units
-        self.assets_costs[asset] -= units * pmc
-
+        tax = max(0.0, units * (pmc - price) - fee) * rate
+        self.holdings[asset] += units
+        self.assets_costs[asset] += units * pmc
         return (fee, tax)
+
+    def execute(self, asset: str, units: float, tax_rate: float = None):
+        """Esegue l'ordine giusto per il segno delle quote E della posizione.
+
+        ``units < 0`` vende (o aumenta una short); ``units > 0`` compra (o chiude una short).
+        Ritorna sempre ``(commissione, imposta)``, cosi' il ribilanciamento non deve piu'
+        assumere che il ramo di acquisto produca zero imposte.
+        """
+        price = self.prices[asset]
+        if units < 0:
+            # Da long a short non si passa con un ordine solo (sell rifiuta di superare il
+            # posseduto): prima si chiude il long, poi si apre la short con il resto.
+            posseduto = self.holdings[asset]
+            if posseduto > 0 and -units > posseduto:
+                f1, t1 = self.sell(price, asset, posseduto, tax_rate)
+                f2, t2 = self.sell(price, asset, -units - posseduto, tax_rate)
+                return (f1 + f2, t1 + t2)
+            return self.sell(price, asset, -units, tax_rate)
+        if units > 0:
+            if self.holdings[asset] < 0:
+                return self.cover(price, asset, units, tax_rate)
+            fee = self.buy(price, asset, units)
+            return (fee, 0.0)
+        return (0.0, 0.0)
 
     def trade(self, asset: str, units: float, tax_rate: float = None):
         """
@@ -291,8 +377,9 @@ class Portfolio:
         costs_per_asset = pd.Series(0., index=self.holdings.index)
         with self.simulate_transactions() as temp:
             for asset in temp.holdings.index:
-                # tax_rate=None -> aliquota per asset (quota white list)
-                fee, tax = temp.sell(temp.prices[asset], asset, temp.holdings[asset], tax_rate)
+                # tax_rate=None -> aliquota per asset (quota white list).
+                # execute() sceglie vendita o riacquisto: una short si chiude comprando.
+                fee, tax = temp.execute(asset, -temp.holdings[asset], tax_rate)
                 costs_per_asset[asset] = fee + tax
 
             return costs_per_asset
@@ -396,14 +483,11 @@ class Rebalancer:
 
                 total_tax, total_cost = 0.0, 0.0
                 for asset, units in trades.items():
-                    if units < 0:
-                        # aliquota per asset (quota white list), non un tasso unico
-                        fee, tax = temp.sell(temp.prices[asset], asset, -units)
-                        total_tax += tax
-                        total_cost += fee
-                    elif units > 0:
-                        fee = temp.buy(temp.prices[asset], asset, units)
-                        total_cost += fee
+                    # execute() sceglie la direzione giusta anche con posizioni corte:
+                    # vendere aumenta la short (nessuna imposta), comprare la chiude (imposta).
+                    fee, tax = temp.execute(asset, units)
+                    total_tax += tax
+                    total_cost += fee
 
             new_V_prime = V - total_tax - total_cost
             if not np.isfinite(new_V_prime):
@@ -420,13 +504,9 @@ class Rebalancer:
         costs = {k: 0. for k in portfolio.prices.index}
         for asset, units in trades.items():
             trade_deltas[asset] = units * portfolio.prices[asset]
-            if units < 0:
-                c, t = portfolio.sell(portfolio.prices[asset], asset, -units)
-                costs[asset] = -c
-                taxes[asset] = -t
-            elif units > 0:
-                costs[asset] = -portfolio.buy(portfolio.prices[asset], asset, units)
-                taxes[asset] = 0.
+            c, t = portfolio.execute(asset, units)
+            costs[asset] = -c
+            taxes[asset] = -t
 
         return costs, taxes, trade_deltas
 
@@ -500,7 +580,8 @@ class PortfolioTracker:
             # Stessa formula della proprietà pmc, senza il ciclo Python per asset.
             h = portfolio.holdings.to_numpy(dtype=float)
             c = portfolio.assets_costs.to_numpy(dtype=float)
-            return pd.Series(np.where(h > 0, c / np.where(h > 0, h, 1.0), 0.0), index=prezzi.index)
+            return pd.Series(np.where(np.abs(h) > 1e-12, c / np.where(np.abs(h) > 1e-12, h, 1.0), 0.0),
+                              index=prezzi.index)
 
         gross_valori = None
         gross_totale = None

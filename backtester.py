@@ -211,14 +211,14 @@ def backtest(initial_value, weights, begin_date=None, end_date=None, brokerage_f
     # con pesi che sommano a 0,5 ogni ribilanciamento dimezza il valore (issue #62).
     if not weights:
         raise ValueError("weights e' vuoto: nessun asset da simulare")
-    negativi = {a: w for a, w in weights.items() if float(w or 0.0) < 0.0}
-    if negativi:
-        raise ValueError(f"I pesi non possono essere negativi: {negativi}")
+    # Pesi negativi ammessi (leva e copertura): il vincolo e' la somma NETTA a 1.0.
+    # L'esposizione lorda puo' superare il 100% - con -30% di CASHX e +130% di azioni
+    # il netto e' 100% e la leva e' 1,3. Vedi docs/SPECIFICA-PESI-NEGATIVI.md.
     somma_pesi = sum(float(w or 0.0) for w in weights.values())
     if abs(somma_pesi - 1.0) > 1e-6:
         raise ValueError(
-            f"I pesi devono sommare a 1.0, la somma e' {somma_pesi:.6f}. "
-            f"Pesi ricevuti: {dict(weights)}")
+            f"I pesi devono sommare a 1.0 (somma netta, negativi inclusi), "
+            f"la somma e' {somma_pesi:.6f}. Pesi ricevuti: {dict(weights)}")
 
     # Capitale non positivo: con initial_value=0 il ciclo di convergenza del
     # ribilanciamento calcola 0/0 = NaN, e `NaN < 1e-8` e' sempre falso: non termina
@@ -474,6 +474,12 @@ def backtest(initial_value, weights, begin_date=None, end_date=None, brokerage_f
     else:
         plt.close()
 
+    # Lordo e leva dai pesi, non dal valore finale: sono proprieta' della strategia.
+    _assoluti = sum(abs(float(w or 0.0)) for w in weights.values())
+    _lunghi = sum(float(w or 0.0) for w in weights.values() if float(w or 0.0) > 0.0)
+    esposizione_lorda = _assoluti
+    leva = _lunghi if _lunghi > 0 else 0.0
+
     summary = {
         "begin_date": dates[0],
         "end_date": dates[-1],
@@ -498,6 +504,17 @@ def backtest(initial_value, weights, begin_date=None, end_date=None, brokerage_f
         # nell'intestazione della tabella, quindi deve essere un float in ogni caso.
         "risk_free_rate": float((risk["net"] or {}).get("risk_free_mean") or 0.0),
         "risk_free_rate_source": origine_rf,
+        # Esposizione lorda e leva rispondono a due domande diverse: quanto e' grande il
+        # portafoglio (somma dei valori assoluti) e quanto e' indebitato (attivita' su
+        # capitale proprio). Con pesi tutti positivi valgono 1,0 entrambe.
+        "esposizione_lorda": esposizione_lorda,
+        "leva": leva,
+        # Limiti dichiarati: il motore non addebita un interesse di finanziamento sul debito
+        # implicito creato dalle posizioni corte, e non compensa le minusvalenze.
+        "limiti_leva": (None if leva <= 1.0 + 1e-9 else
+                        "Il costo del finanziamento della leva non e' addebitato: i pesi "
+                        "negativi finanziano i long al tasso zero. Le minusvalenze non "
+                        "sono compensate."),
     }
     return df_log, df_log_delta, summary
 
