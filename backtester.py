@@ -516,6 +516,25 @@ def backtest(initial_value, weights, begin_date=None, end_date=None, brokerage_f
                         "negativi finanziano i long al tasso zero. Le minusvalenze non "
                         "sono compensate."),
     }
+
+    # Materiale per l'export Excel: i parametri effettivamente usati, così il foglio
+    # Legenda si documenta da solo (capitale, soglie, costi, aliquota) senza cambiarne
+    # la firma, che continua a restituire una tupla a tre.
+    df_log.attrs["parametri"] = {
+        "Capitale iniziale": float(initial_value),
+        "Data inizio": str(dates[0].date()),
+        "Data fine": str(dates[-1].date()),
+        "Valuta": str(valuta),
+        "Valori": "reali (potere d'acquisto della prima data)" if reale else "nominali",
+        "Portafoglio": ", ".join(f"{asset} {peso * 100:.0f}%" for asset, peso in weights.items()),
+        "Soglia di ribilanciamento (punti di peso %)": float(rebalance_threshold) * 100,
+        "Soglia relativa (% del peso obiettivo)": (None if rel_rebalance_threshold is None
+                                                   else float(rel_rebalance_threshold) * 100),
+        "Commissione per operazione (%)": float(brokerage_fee_rate) * 100,
+        "Costo annuo di detenzione (%)": float(annual_costs_rate) * 100,
+        "Aliquota sulle plusvalenze (%)": float(tax_rate) * 100,
+    }
+    df_log.attrs["pesi_target"] = {str(a): float(w) for a, w in weights.items()}
     return df_log, df_log_delta, summary
 
 
