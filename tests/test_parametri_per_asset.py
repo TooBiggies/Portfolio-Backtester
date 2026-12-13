@@ -120,5 +120,23 @@ def test_aliquota_al_26_su_tutto_costa_piu_del_dodici_cinque_sui_bond():
                     tax_rate={"VTSIM": 0.26, "ZROZSIM": 0.26})
     assert piatta["final_net"] < pro_quota["final_net"]
 
+def test_export_excel_con_parametri_per_asset_non_esplode():
+    """La legenda del foglio Excel scrive i parametri davvero usati. Con i costi per asset
+    quei valori sono dizionari, e una conversione a numero ingenua faceva fallire l'export
+    su qualunque portafoglio con parametri per asset."""
+    from io import BytesIO
+
+    from esportazione import to_excel_bytes
+
+    df, delta, _ = backtest(10000, PESI, begin_date=INIZIO, end_date=FINE, save_outputs=False,
+                            brokerage_fee_rate={"VTSIM": 0.0029, "ZROZSIM": 0.001},
+                            annual_costs_rate={"VTSIM": 0.002, "ZROZSIM": 0.001},
+                            tax_rate=0.26)
+    libro = pd.read_excel(BytesIO(to_excel_bytes(df, delta)), sheet_name="Legenda")
+    legenda = dict(zip(libro["Voce"], libro["Spiegazione"]))
+    assert "VTSIM" in str(legenda["Commissione per operazione (%)"])
+    assert "ZROZSIM" in str(legenda["Costo annuo di detenzione (%)"])
+
+
 # questi test leggono il dataset storico reale: senza Timeseries.csv si saltano
 pytestmark = pytest.mark.dati

@@ -134,6 +134,19 @@ def anni_simulati(dati, asset_columns, begin_date=None, end_date=None):
     return giorni / 365.25 if giorni > 0 else None
 
 
+def _percentuale(valore) -> float | str:
+    """Percentuale da scrivere nella legenda.
+
+    Commissioni, costi annui e aliquota possono essere un numero solo o un dizionario
+    per asset: nel foglio vanno comunque, altrimenti l'export esplode sui portafogli
+    con parametri per asset.
+    """
+    if isinstance(valore, dict):
+        return ", ".join(f"{asset} {float(quota) * 100:.2f}%"
+                         for asset, quota in valore.items())
+    return float(valore) * 100
+
+
 def backtest(initial_value, weights, begin_date=None, end_date=None, brokerage_fee_rate=0.,
              rebalance_threshold=0.1, tax_rate=0., annual_costs_rate=0., plot=False,
              save_outputs=True, risk_free_rate: float | str | pd.Series = 0.0, data_path="./Timeseries.csv",
@@ -516,6 +529,25 @@ def backtest(initial_value, weights, begin_date=None, end_date=None, brokerage_f
                         "negativi finanziano i long al tasso zero. Le minusvalenze non "
                         "sono compensate."),
     }
+
+    # Materiale per l'export Excel: i parametri effettivamente usati, così il foglio
+    # Legenda si documenta da solo (capitale, soglie, costi, aliquota) senza cambiarne
+    # la firma, che continua a restituire una tupla a tre.
+    df_log.attrs["parametri"] = {
+        "Capitale iniziale": float(initial_value),
+        "Data inizio": str(dates[0].date()),
+        "Data fine": str(dates[-1].date()),
+        "Valuta": str(valuta),
+        "Valori": "reali (potere d'acquisto della prima data)" if reale else "nominali",
+        "Portafoglio": ", ".join(f"{asset} {peso * 100:.0f}%" for asset, peso in weights.items()),
+        "Soglia di ribilanciamento (punti di peso %)": float(rebalance_threshold) * 100,
+        "Soglia relativa (% del peso obiettivo)": (None if rel_rebalance_threshold is None
+                                                   else float(rel_rebalance_threshold) * 100),
+        "Commissione per operazione (%)": _percentuale(brokerage_fee_rate),
+        "Costo annuo di detenzione (%)": _percentuale(annual_costs_rate),
+        "Aliquota sulle plusvalenze (%)": _percentuale(tax_rate),
+    }
+    df_log.attrs["pesi_target"] = {str(a): float(w) for a, w in weights.items()}
     return df_log, df_log_delta, summary
 
 
