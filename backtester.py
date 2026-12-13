@@ -134,6 +134,19 @@ def anni_simulati(dati, asset_columns, begin_date=None, end_date=None):
     return giorni / 365.25 if giorni > 0 else None
 
 
+def _percentuale(valore) -> float | str:
+    """Percentuale da scrivere nella legenda.
+
+    Commissioni, costi annui e aliquota possono essere un numero solo o un dizionario
+    per asset: nel foglio vanno comunque, altrimenti l'export esplode sui portafogli
+    con parametri per asset.
+    """
+    if isinstance(valore, dict):
+        return ", ".join(f"{asset} {float(quota) * 100:.2f}%"
+                         for asset, quota in valore.items())
+    return float(valore) * 100
+
+
 def backtest(initial_value, weights, begin_date=None, end_date=None, brokerage_fee_rate=0.,
              rebalance_threshold=0.1, tax_rate=0., annual_costs_rate=0., plot=False,
              save_outputs=True, risk_free_rate: float | str | pd.Series = 0.0, data_path="./Timeseries.csv",
@@ -530,9 +543,9 @@ def backtest(initial_value, weights, begin_date=None, end_date=None, brokerage_f
         "Soglia di ribilanciamento (punti di peso %)": float(rebalance_threshold) * 100,
         "Soglia relativa (% del peso obiettivo)": (None if rel_rebalance_threshold is None
                                                    else float(rel_rebalance_threshold) * 100),
-        "Commissione per operazione (%)": float(brokerage_fee_rate) * 100,
-        "Costo annuo di detenzione (%)": float(annual_costs_rate) * 100,
-        "Aliquota sulle plusvalenze (%)": float(tax_rate) * 100,
+        "Commissione per operazione (%)": _percentuale(brokerage_fee_rate),
+        "Costo annuo di detenzione (%)": _percentuale(annual_costs_rate),
+        "Aliquota sulle plusvalenze (%)": _percentuale(tax_rate),
     }
     df_log.attrs["pesi_target"] = {str(a): float(w) for a, w in weights.items()}
     return df_log, df_log_delta, summary
