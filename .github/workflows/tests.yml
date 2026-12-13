@@ -39,7 +39,12 @@ jobs:
   pytest:
     name: pytest (${{ matrix.python-version }})
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # Il job esegue due pytest in sequenza (suite senza `ui`, poi suite `ui`) e il
+    # backtest ripete centinaia di simulazioni: su un runner lento la suite intera ha
+    # sfiorato il limite (8'33" l'01/12, 9'38" poi annullata il 10/12). Un job
+    # annullato per timeout non dice cosa si è rotto, quindi il margine deve stare
+    # sopra i dieci minuti: il tetto serve a fermare un test appeso, non la suite.
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
