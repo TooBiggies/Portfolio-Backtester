@@ -337,25 +337,25 @@ def backtest(initial_value, weights, begin_date=None, end_date=None, brokerage_f
         target_weights=pd.Series(weights), threshold=rebalance_threshold, tax_rate=tax_rate,
         rel_threshold=rel_rebalance_threshold)
 
-    # Log initial state (t=0)
+    # Registra lo stato iniziale (t=0)
     tracker.update(real_pf, dates[0], gross_portfolio=ideal_pf,
         taxes=pd.Series(0., index=real_pf.prices.index), costs=fees,
         trade_deltas={col: 0. for col in asset_columns})
 
     for i in range(1, len(dates)):
-        # 1. Update prices
+        # 1. Aggiorna i prezzi
         real_pf.prices = prices.iloc[i]
         ideal_pf.prices = prices.iloc[i]
 
-        # 2. Apply daily holding costs (compounds; no-op for ideal with zero costs)
+        # 2. Costi di detenzione giornalieri (si compongono; nulli per l'ideale senza costi)
         real_pf.apply_holding_costs()
         ideal_pf.apply_holding_costs()
 
-        # 3. Check and execute rebalance
+        # 3. Controlla ed esegue il ribilanciamento
         costs, taxes, trade_deltas = real_rebalancer.rebalance(real_pf)
         ideal_rebalancer.rebalance(ideal_pf)
 
-        # 4. Log state
+        # 4. Registra lo stato
         tracker.update(real_pf, dates[i], gross_portfolio=ideal_pf,
             taxes=taxes, costs=costs, trade_deltas=trade_deltas)
 

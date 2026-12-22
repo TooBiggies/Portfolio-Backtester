@@ -73,10 +73,9 @@ class Portfolio:
         # separata la faceva contare due volte quando l'utente scriveva 0,2% in
         # "costi annuali" (#73).
         #
-        # `bollo_rate` resta accettato per retrocompatibilita' (le chiamate scritte
-        # prima del #73 continuano a funzionare e a dare gli stessi numeri), ma e'
-        # deprecato: viene sommato ai costi annui. Chi non lo passa non paga nulla, cosi'
-        # il bollo non si conta due volte quando e' gia' nel campo dei costi annui.
+        # `bollo_rate` resta accettato per retrocompatibilita', ma e' deprecato: il
+        # valore passato viene sommato ai costi annui. Chi non lo passa non paga nulla,
+        # cosi' il bollo non si conta due volte quando e' gia' nei costi annui.
         if bollo_rate is not None:
             warnings.warn(
                 "bollo_rate e' deprecato: l'imposta di bollo e' un costo annuo di detenzione, "
@@ -103,7 +102,7 @@ class Portfolio:
         Returns:
             Portfolio: An initialized Portfolio instance with holdings.
         """
-        # 1. Instantiate the empty portfolio
+        # 1. Crea il portafoglio vuoto
         ter = per_asset(annual_costs_rate, prices.index) / 252
         portfolio = cls(
             prices=prices,
@@ -498,7 +497,7 @@ class Rebalancer:
             converged = abs(new_V_prime / V_prime - 1) < 1e-8
             V_prime = new_V_prime
 
-        # Apply trades to the real portfolio
+        # Applica gli scambi al portafoglio reale
         trade_deltas = {}
         taxes = {k: 0. for k in portfolio.prices.index}
         costs = {k: 0. for k in portfolio.prices.index}
@@ -593,7 +592,7 @@ class PortfolioTracker:
         self._update_compounds(portfolio, 'broker_assets_value', 'broker_assets_value', valore=broker_totale)
         self._update_compounds(portfolio, 'net_assets_value', 'net_assets_value', valore=net_totale)
 
-        # Build asset value row (align with expected columns)
+        # Costruisce la riga dei valori per asset (allineata alle colonne attese)
         def _per_asset(serie):
             return serie.reindex(self.asset_columns, fill_value=0.0)
 
@@ -625,11 +624,11 @@ class PortfolioTracker:
             log_entry.update(gross_dict)
         self.log.append(log_entry)
 
-        # Log entry for df_log_delta
+        # Voce di log per df_log_delta
         if trade_deltas is None:
             trade_deltas = {col: 0.0 for col in self.asset_columns}
 
-        # Align trade deltas with asset columns, keep internal sign (positive=buy, negative=sell)
+        # Allinea i delta degli scambi alle colonne, mantenendo il segno interno (positivo=acquisto, negativo=vendita)
         delta_row = {col: trade_deltas.get(col, 0.0) for col in self.asset_columns}
         delta_row['Date'] = date
         self.delta_log.append(delta_row)

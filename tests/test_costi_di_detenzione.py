@@ -49,7 +49,7 @@ def test_lordo_uguale_a_buy_and_hold_senza_costi():
 
 
 # ---------------------------------------------------------------------------
-# Retrocompatibilita' del parametro `bollo_rate` (chi scriveva codice prima del #73)
+# Retrocompatibilita' del parametro `bollo_rate` (deprecato, resta accettato)
 # ---------------------------------------------------------------------------
 
 def test_bollo_rate_esplicito_da_gli_stessi_numeri_dei_costi_annui():

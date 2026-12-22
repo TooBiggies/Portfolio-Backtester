@@ -133,8 +133,7 @@ def test_cash_out_costs_somma_commissioni_e_imposte():
     uscita = pf.cash_out_costs()
     # PMC 10,10 (la commissione d'ingresso fa parte del costo di carico): guadagno 990.
     # La commissione d'uscita (20) riduce il corrispettivo: base imponibile 970, imposta
-    # 252,20. Totale 20 + 252,20. Prima del #87 erano 20 + 260 = 280, con il guadagno
-    # calcolato senza togliere le due commissioni.
+    # 252,20. Totale 20 + 252,20.
     assert uscita["A"] == pytest.approx(20.0 + 0.26 * (1000 - 10 - 20))   # 20 + 252,20 = 272,20
 
 

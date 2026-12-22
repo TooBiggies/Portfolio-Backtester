@@ -190,7 +190,7 @@ def esegui_backtest(initial_value, weights, begin_date, end_date, commissioni, c
         tax_rate=aliquote,
         annual_costs_rate=costi_annui,
         # Sharpe e Sortino con il cash a 3 mesi come tasso privo di rischio
-        # (issue #79). Con rf=0 il rapporto era sovrastimato: nel periodo
+        # (issue #79). Con rf=0 il rapporto e' sovrastimato: nel periodo
         # 2010-2025 il cash ha reso in media 1,33% l'anno.
         risk_free_rate="CASHX",
         plot=False,
@@ -323,9 +323,8 @@ if CHIAVE_TABELLA not in st.session_state:
 # solo chiedere un editor nuovo, e lo fanno incrementando la versione.
 #
 # La versione NON cambia quando l'utente modifica una cella, quindi fra un run e l'altro
-# l'editor e' lo stesso widget e la modifica resta sua: e' il caso che prima si perdeva al
-# primo invio, perche' senza key l'identita' del widget cambiava a ogni giro e la modifica
-# appena digitata non aveva piu' un posto dove stare.
+# l'editor e' lo stesso widget e la modifica resta sua: senza key l'identita' del widget
+# cambierebbe a ogni giro e la modifica appena digitata non avrebbe piu' un posto dove stare.
 versione = st.session_state.setdefault("versione_tabella", 0)
 tabella = st.data_editor(
     st.session_state[CHIAVE_TABELLA],
