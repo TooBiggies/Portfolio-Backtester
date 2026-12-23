@@ -3,7 +3,7 @@ import numpy as np
 from engine import *
 
 # =============================================================================
-# EVOLUTION LOOP - Creates both DataFrames
+# CICLO DI EVOLUZIONE - Crea i due DataFrame
 # =============================================================================
 
 def run_portfolio_evolution(df_prices: pd.DataFrame, 
@@ -46,14 +46,14 @@ def run_portfolio_evolution(df_prices: pd.DataFrame,
         asset_columns = ['VTSIM', 'SPYSIM', 'VXUSSIM', 'GLDSIM', 'CASHX', 
                          'SHYSIM', 'IEFSIM', 'TLTSIM', 'ZROZSIM', 'KMLMSIM', 'DBMFSIM']
     
-    # Initialize tracker
+    # Inizializza il tracker
     tracker = PortfolioTracker(asset_columns=asset_columns)
     rebalancer = Rebalancer(target_weights=pd.Series(initial_weights), 
                            threshold=rebalance_threshold, 
                            tax_rate=tax_rate,
                            rel_threshold=rel_rebalance_threshold)
     
-    # Cumulative costs (to match original ptf.tax and ptf.TransactionalCost behavior)
+    # Costi cumulati (come ptf.tax e ptf.TransactionalCost nell'originale)
     cumulative_tax = 0.0
     cumulative_cost = 0.0
     
@@ -61,14 +61,14 @@ def run_portfolio_evolution(df_prices: pd.DataFrame,
     n_days = len(dates)
     
     # =============================================================================
-    # T=0: INITIAL STATE (no trades yet)
+    # T=0: STATO INIZIALE (ancora nessuna operazione)
     # =============================================================================
     initial_prices = df_prices.iloc[0]
     portfolio = Portfolio(prices=initial_prices, 
                          initial_value=initial_value, 
                          brokerage_fee_rate=brokerage_fee_rate)
     
-    # Initialize holdings based on initial weights
+    # Inizializza le posizioni in base ai pesi iniziali
     for asset, weight in initial_weights.items():
         if asset in portfolio.assets and weight > 0:
             units = (initial_value * weight) / initial_prices[asset]
@@ -82,21 +82,21 @@ def run_portfolio_evolution(df_prices: pd.DataFrame,
                    trade_deltas={col: 0.0 for col in asset_columns})
     
     # =============================================================================
-    # T=1 to N: EVOLUTION LOOP
+    # T=1 a N: CICLO DI EVOLUZIONE
     # =============================================================================
     for i in range(1, n_days):
-        # 1. Update prices
+        # 1. Aggiorna i prezzi
         current_prices = df_prices.iloc[i]
         portfolio.prices = current_prices
         
-        # 2. Check and execute rebalance
+        # 2. Controlla ed esegue il ribilanciamento
         cost, tax, trade_deltas = rebalancer.rebalance(portfolio)
         
-        # 3. Accumulate cumulative costs (match original ptf.tax behavior)
+        # 3. Accumula i costi (come ptf.tax nell'originale)
         cumulative_tax += tax
         cumulative_cost += cost
         
-        # 4. Log state
+        # 4. Registra lo stato
         tracker.update(portfolio, 
                        date=dates[i], 
                        taxes=tax, 
@@ -104,7 +104,7 @@ def run_portfolio_evolution(df_prices: pd.DataFrame,
                        trade_deltas=trade_deltas)
     
     # =============================================================================
-    # RETURN DATAFRAMES
+    # RESTITUISCE I DATAFRAME
     # =============================================================================
     df_log, df_log_delta = tracker.to_dataframes()
     
@@ -112,7 +112,7 @@ def run_portfolio_evolution(df_prices: pd.DataFrame,
 
 
 # =============================================================================
-# HELPER: Prepare Price DataFrame from Loaded CSV
+# HELPER: prepara il DataFrame dei prezzi dal CSV caricato
 # =============================================================================
 
 def load_data():
@@ -150,21 +150,21 @@ def prepare_price_dataframe(df_raw, asset_columns=None, date_column='Date'):
     df = df_raw.copy()
     
     if asset_columns is None:
-        # Auto-detect: exclude Date column
+        # Rilevamento automatico: esclude la colonna Date
         asset_columns = [col for col in df.columns if col != date_column]
     
-    # Set Date as index
+    # Imposta Date come indice
     df_prices = df.set_index(date_column)[asset_columns]
     
     return df_prices
 
 
 # =============================================================================
-# EXAMPLE USAGE (Complete Pipeline)
+# ESEMPIO D'USO (pipeline completa)
 # =============================================================================
 
 if __name__ == "__main__":
-    # 1. LOAD DATA
+    # 1. CARICA I DATI
     df_raw = load_data()
     df_raw = preprocess_data(df_raw)
     
@@ -172,25 +172,25 @@ if __name__ == "__main__":
     print(f"Columns: {list(df_raw.columns)}")
     print(f"Date range: {df_raw['Date'].min()} to {df_raw['Date'].max()}")
     
-    # 2. DEFINE ASSET COLUMNS (Match your Excel headers)
-    # Adjust based on what's actually in your Timeseries.csv
+    # 2. COLONNE DEGLI ASSET (devono combaciare con le intestazioni del foglio Excel)
+    # Da adattare alle colonne presenti davvero in Timeseries.csv
     asset_columns = ['VTSIM', 'SPYSIM', 'VXUSSIM', 'GLDSIM', 'CASHX', 
                      'SHYSIM', 'IEFSIM', 'TLTSIM', 'ZROZSIM', 'KMLMSIM', 'DBMFSIM']
     
-    # Filter to only columns that exist in your data
+    # Tieni solo le colonne presenti nei dati
     available_columns = [col for col in asset_columns if col in df_raw.columns]
     print(f"\nUsing {len(available_columns)} assets: {available_columns}")
     
-    # 3. PREPARE PRICE DATAFRAME
+    # 3. PREPARA IL DATAFRAME DEI PREZZI
     df_prices = prepare_price_dataframe(df_raw, asset_columns=available_columns)
     
-    # Initial allocation (must sum to 1)
+    # Allocazione iniziale (deve sommare a 1)
     initial_weights = {
         'VTSIM': 0.60,
         'SPYSIM': 0.00,
         'VXUSSIM': 0.00,
         'GLDSIM': 0.10,
-        'CASHX': 0.00,  # Cash as liquidity
+        'CASHX': 0.00,  # Liquidita'
         'SHYSIM': 0.00,
         'IEFSIM': 0.00,
         'TLTSIM': 0.00,
@@ -199,7 +199,7 @@ if __name__ == "__main__":
         'DBMFSIM': 0.05,
     }
     
-    # Run evolution
+    # Esegue l'evoluzione
     df_log, df_log_delta = run_portfolio_evolution(
         df_prices=df_prices,
         initial_value=10000,
@@ -210,7 +210,7 @@ if __name__ == "__main__":
         asset_columns=list(initial_weights.keys())
     )
     
-    # Display results
+    # Mostra i risultati
     print("=== df_log (first 5 rows) ===")
     print(df_log.head())
     print(f"\nShape: {df_log.shape}")
@@ -220,6 +220,6 @@ if __name__ == "__main__":
     print(df_log_delta.head())
     print(f"\nShape: {df_log_delta.shape}")
     
-    #Export to Excel (matching original format)
+    # Esporta in Excel (stesso formato dell'originale)
     df_log.to_excel("new_portfolio_log.xlsx")
     df_log_delta.to_excel("new_portfolio_delta_log.xlsx")
