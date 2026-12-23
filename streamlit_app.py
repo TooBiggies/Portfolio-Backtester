@@ -561,16 +561,19 @@ if not _errore and CHIAVE_RISULTATI in st.session_state:
             st.line_chart(df_log[chart_cols])
 
     st.download_button(
-        "Scarica risultati Excel (solo finestre di ribilanciamento)",
+        "Scarica risultati Excel (tracciato, verifiche, riconciliazione)",
         data=to_excel_bytes(df_log, df_delta),
         file_name="portfolio_backtest.xlsx",
         mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         width="stretch",
     )
     st.caption(
-        "Il file contiene i valori del portafoglio nei giorni attorno ai ribilanciamenti, "
-        "non l'intera serie giornaliera: le serie di prezzo non sono ridistribuibili "
-        "(vedi PERMISSION.md). Il grafico sopra mostra invece tutta la storia."
+        "Cinque fogli: Legenda (parametri, definizioni, convenzioni di segno), Tracciato "
+        "(una riga per ribilanciamento con valore prima/dopo, flussi e costi per asset), "
+        "Verifiche (gli scarti che devono essere zero), Portfolio (finestre di due sedute "
+        "attorno ai ribilanciamenti, solo totali) e Riconciliazione (dal lordo al netto). "
+        "Le serie di prezzo non sono ridistribuibili (vedi PERMISSION.md): il grafico qui "
+        "sopra mostra invece tutta la storia."
     )
     with st.expander("Anteprima risultati"):
         st.dataframe(df_log.tail(100), width="stretch")
